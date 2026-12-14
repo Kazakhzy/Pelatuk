@@ -1,0 +1,411 @@
+// Tampilan app. Tanpa framework: cukup DOM biasa, karena layarnya cuma satu.
+import {
+  EFFECT_DEFS,
+  PLAYER_LED_PATTERNS,
+  defaultEffect,
+  normalizeEffect,
+} from '../shared/effects.ts';
+import type { MicLed, PelatukApi, Profile, Rgb, Snapshot, TriggerKind } from '../shared/types.ts';
+
+declare global {
+  interface Window {
+    pelatuk: PelatukApi;
+  }
+}
+
+type Side = 'left' | 'right';
+
+const api = window.pelatuk;
+const SELECTABLE_KINDS: TriggerKind[] = [
+  'off',
+  'feedback',
+  'weapon',
+  'vibration',
+  'bow',
+  'galloping',
+  'machine',
+];
+
+let snap: Snapshot | null = null;
+/** Salinan lokal profil yang lagi dibuka, biar slider nggak "loncat" pas ada kabar dari proses utama. */
+let editing: Profile | null = null;
+let listSignature = '';
+const meterFills: Partial<Record<Side, HTMLElement>> = {};
+
+// ---------- Pembantu kecil ----------
+
+function byId<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+function field(label: string, control: HTMLElement): HTMLElement {
+  return el('label', 'field', el('span', '', label), control);
+}
+
+function setText(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function rgbToHex({ r, g, b }: Rgb): string {
+  return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToRgb(hex: string): Rgb {
+  const value = parseInt(hex.slice(1), 16);
+  return { r: (value >> 16) & 0xff, g: (value >> 8) & 0xff, b: value & 0xff };
+}
+
+function commit(): void {
+  if (editing) void api.saveProfile(editing);
+}
+
+// ---------- Bilah status dan spanduk ----------
+
+function renderStatus(s: Snapshot): void {
+  setText(byId('version'), `v${s.version}`);
+
+  const controller = byId('chip-controller');
+  const c = s.controller;
+  if (c.connected) {
+    const parts = [c.model ?? 'Controller', c.bus === 'usb' ? 'USB' : 'Bluetooth'];
+    if (c.battery !== null) parts.push(`baterai ${c.battery}%${c.charging ? ' (ngecas)' : ''}`);
+    setText(controller, parts.join(' · '));
+    controller.className = 'chip good';
+  } else {
+    setText(controller, 'Controller belum kedetect');
+    controller.className = 'chip warn';
+  }
+
+  const udp = byId('chip-udp');
+  if (s.udp.listening) {
+    setText(udp, `Mod: siap di port ${s.udp.port}`);
+    udp.className = 'chip good';
+  } else if (s.udp.error) {
+    setText(udp, `Mod: ${s.udp.error}`);
+    udp.className = 'chip bad';
+  } else {
+    setText(udp, 'Mod: nyiapin…');
+    udp.className = 'chip';
+  }
+
+  const banner = byId('banner');
+  const action = byId('banner-action');
+  if (s.mod.active) {
+    setText(
+      byId('banner-text'),
+      `Ada mod yang lagi ngatur controller (${s.mod.packets} paket masuk). Setelan profil ditahan dulu.`,
+    );
+    action.hidden = false;
+    banner.hidden = false;
+  } else if (s.autoExe) {
+    setText(byId('banner-text'), `Profil ini kepilih otomatis karena ${s.autoExe} lagi jalan.`);
+    action.hidden = true;
+    banner.hidden = false;
+  } else {
+    banner.hidden = true;
+  }
+}
+
+function updateMeters(s: Snapshot): void {
+  const left = meterFills.left;
+  const right = meterFills.right;
+  if (left) left.style.width = `${(s.controller.l2 / 255) * 100}%`;
+  if (right) right.style.width = `${(s.controller.r2 / 255) * 100}%`;
+}
+
+// ---------- Daftar profil ----------
+
+function renderList(s: Snapshot): void {
+  const list = byId('profile-list');
+  list.replaceChildren(
+    ...s.profiles.map((profile) => {
+      const swatch = el('span', 'swatch');
+      swatch.style.background = rgbToHex(profile.lightbar);
+      const button = el('button', 'profile-item', swatch, el('span', 'name', profile.name));
+      button.type = 'button';
+      if (profile.exe) {
+        const tag = el('span', 'tag', 'otomatis');
+        tag.title = `Kepilih sendiri kalau ${profile.exe} jalan`;
+        button.append(tag);
+      }
+      if (profile.id === s.selectedProfileId) {
+        button.classList.add('selected');
+        button.setAttribute('aria-current', 'true');
+      }
+      button.addEventListener('click', () => void api.selectProfile(profile.id));
+      return el('li', '', button);
+    }),
+  );
+}
+
+// ---------- Editor profil ----------
+
+function triggerCard(side: Side): HTMLElement {
+  const profile = editing!;
+  const fill = el('div');
+  meterFills[side] = fill;
+  const meter = el('div', 'meter', fill);
+  meter.title = 'Seberapa dalam trigger lagi ditekan';
+
+  const select = el('select');
+  const kinds = [...SELECTABLE_KINDS];
+  if (profile[side].kind === 'raw') kinds.push('raw');
+  for (const kind of kinds) {
+    const option = el('option', '', EFFECT_DEFS[kind].label);
+    option.value = kind;
+    select.append(option);
+  }
+  select.value = profile[side].kind;
+
+  const hint = el('p', 'hint');
+  const params = el('div', 'field');
+
+  const renderParams = (): void => {
+    const effect = profile[side];
+    const def = EFFECT_DEFS[effect.kind];
+    hint.textContent = def.hint;
+
+    const rows: { key: string; input: HTMLInputElement; output: HTMLOutputElement }[] = [];
+    const sync = (): void => {
+      const values = profile[side] as unknown as Record<string, number>;
+      for (const row of rows) {
+        row.input.value = String(values[row.key]);
+        row.output.textContent = String(values[row.key]);
+      }
+    };
+
+    params.replaceChildren(
+      ...def.params.map((param) => {
+        const id = `${side}-${param.key}`;
+        const label = el('label', '', param.label);
+        label.htmlFor = id;
+        const input = el('input');
+        input.type = 'range';
+        input.id = id;
+        input.min = String(param.min);
+        input.max = String(param.max);
+        const output = el('output');
+        output.htmlFor.add(id);
+        rows.push({ key: param.key, input, output });
+
+        input.addEventListener('input', () => {
+          // Nilai yang saling terkait (misal "selesai" harus di atas "mulai") dirapikan bareng.
+          profile[side] = normalizeEffect({ ...profile[side], [param.key]: Number(input.value) });
+          sync();
+          commit();
+        });
+        return el('div', 'slider-row', label, input, output);
+      }),
+    );
+    sync();
+  };
+
+  select.addEventListener('change', () => {
+    profile[side] = defaultEffect(select.value as TriggerKind);
+    renderParams();
+    commit();
+  });
+
+  renderParams();
+  const title = side === 'left' ? 'Trigger kiri (L2)' : 'Trigger kanan (R2)';
+  return el(
+    'section',
+    'card',
+    el('div', 'card-head', el('h3', '', title), meter),
+    field('Efek', select),
+    hint,
+    params,
+  );
+}
+
+function lightsCard(): HTMLElement {
+  const profile = editing!;
+
+  const color = el('input');
+  color.type = 'color';
+  color.value = rgbToHex(profile.lightbar);
+  color.addEventListener('input', () => {
+    profile.lightbar = hexToRgb(color.value);
+    commit();
+  });
+
+  const player = el('select');
+  PLAYER_LED_PATTERNS.forEach((pattern, index) => {
+    const option = el('option', '', index === 0 ? 'Mati' : `Pemain ${index}`);
+    option.value = String(pattern);
+    player.append(option);
+  });
+  if (!PLAYER_LED_PATTERNS.includes(profile.playerLeds)) {
+    const option = el('option', '', 'Khusus');
+    option.value = String(profile.playerLeds);
+    player.append(option);
+  }
+  player.value = String(profile.playerLeds);
+  player.addEventListener('change', () => {
+    profile.playerLeds = Number(player.value);
+    commit();
+  });
+
+  const mic = el('select');
+  const micLabels: [MicLed, string][] = [
+    ['off', 'Mati'],
+    ['on', 'Nyala'],
+    ['pulse', 'Kedip'],
+  ];
+  for (const [value, label] of micLabels) {
+    const option = el('option', '', label);
+    option.value = value;
+    mic.append(option);
+  }
+  mic.value = profile.micLed;
+  mic.addEventListener('change', () => {
+    profile.micLed = mic.value as MicLed;
+    commit();
+  });
+
+  return el(
+    'section',
+    'card',
+    el('div', 'card-head', el('h3', '', 'Lampu')),
+    el(
+      'div',
+      'row',
+      field('Lightbar', color),
+      field('Lampu pemain', player),
+      field('Lampu mic', mic),
+    ),
+  );
+}
+
+function rumbleCard(): HTMLElement {
+  const slider = (id: string, label: string): { row: HTMLElement; input: HTMLInputElement } => {
+    const input = el('input');
+    input.type = 'range';
+    input.id = id;
+    input.min = '0';
+    input.max = '255';
+    input.value = '160';
+    const output = el('output', '', input.value);
+    input.addEventListener('input', () => {
+      output.textContent = input.value;
+    });
+    const text = el('label', '', label);
+    text.htmlFor = id;
+    return { row: el('div', 'slider-row', text, input, output), input };
+  };
+
+  const left = slider('rumble-left', 'Motor kiri (kasar)');
+  const right = slider('rumble-right', 'Motor kanan (halus)');
+  const button = el('button', 'btn', 'Coba getar');
+  button.type = 'button';
+  button.addEventListener(
+    'click',
+    () => void api.testRumble(Number(left.input.value), Number(right.input.value)),
+  );
+
+  return el(
+    'section',
+    'card',
+    el('div', 'card-head', el('h3', '', 'Tes getar'), button),
+    el('p', 'hint', 'Cuma buat ngecek motor getarnya hidup. Nggak ikut disimpen di profil.'),
+    el('div', 'field', left.row, right.row),
+  );
+}
+
+function renderEditor(): void {
+  const editor = byId('editor');
+  const profile = editing;
+  if (!profile || !snap) {
+    editor.replaceChildren(el('p', 'empty', 'Belum ada profil.'));
+    return;
+  }
+
+  const name = el('input');
+  name.type = 'text';
+  name.maxLength = 60;
+  name.value = profile.name;
+  name.addEventListener('input', () => {
+    profile.name = name.value;
+    commit();
+  });
+
+  const exe = el('input');
+  exe.type = 'text';
+  exe.maxLength = 120;
+  exe.spellcheck = false;
+  exe.placeholder = 'contoh: Cyberpunk2077.exe';
+  exe.value = profile.exe;
+  exe.addEventListener('input', () => {
+    profile.exe = exe.value;
+    commit();
+  });
+
+  // Hapus butuh dua klik, biar nggak kepencet.
+  const remove = el('button', 'btn danger', 'Hapus profil');
+  remove.type = 'button';
+  remove.disabled = snap.profiles.length <= 1;
+  let armed: number | undefined;
+  remove.addEventListener('click', () => {
+    if (armed === undefined) {
+      remove.textContent = 'Yakin hapus?';
+      armed = window.setTimeout(() => {
+        armed = undefined;
+        remove.textContent = 'Hapus profil';
+      }, 3000);
+      return;
+    }
+    window.clearTimeout(armed);
+    void api.deleteProfile(profile.id);
+  });
+
+  editor.replaceChildren(
+    el(
+      'div',
+      'editor-head',
+      field('Nama profil', name),
+      field('Game (.exe) buat ganti otomatis, boleh kosong', exe),
+      remove,
+    ),
+    el('div', 'grid', triggerCard('left'), triggerCard('right'), lightsCard(), rumbleCard()),
+  );
+}
+
+// ---------- Kabar dari proses utama ----------
+
+function onSnapshot(s: Snapshot): void {
+  snap = s;
+  renderStatus(s);
+
+  const signature =
+    s.selectedProfileId +
+    '|' +
+    s.profiles.map((p) => `${p.id}:${p.name}:${p.exe}:${rgbToHex(p.lightbar)}`).join('|');
+  if (signature !== listSignature) {
+    listSignature = signature;
+    renderList(s);
+  }
+
+  if (!editing || editing.id !== s.selectedProfileId) {
+    const selected = s.profiles.find((p) => p.id === s.selectedProfileId);
+    editing = selected ? structuredClone(selected) : null;
+    renderEditor();
+  }
+
+  updateMeters(s);
+}
+
+byId('new-profile').addEventListener('click', () => void api.createProfile());
+byId('banner-action').addEventListener('click', () => void api.clearMod());
+api.onSnapshot(onSnapshot);
+void api.getSnapshot().then(onSnapshot);

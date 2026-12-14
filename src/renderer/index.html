@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pelatuk</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">Pelatuk</span>
+        <span class="brand-version" id="version"></span>
+      </div>
+      <div class="chips">
+        <span class="chip" id="chip-controller">Nyari controller…</span>
+        <span class="chip" id="chip-udp">Mod: nyiapin…</span>
+      </div>
+    </header>
+
+    <div class="banner" id="banner" hidden>
+      <span id="banner-text"></span>
+      <button type="button" class="btn small" id="banner-action" hidden>Balik ke profil</button>
+    </div>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <h2>Profil</h2>
+        <ul class="profile-list" id="profile-list"></ul>
+        <button type="button" class="btn" id="new-profile">+ Profil baru</button>
+      </aside>
+      <main class="editor" id="editor"></main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Logo Pelatuk">
+  <rect width="128" height="128" rx="28" fill="#12141a"/>
+  <!-- Badan trigger dilihat dari samping -->
+  <path d="M34 30h44c12 0 20 8 20 20v8c0 22-16 40-38 40H46c-7 0-12-5-12-12z" fill="#5b8cff"/>
+  <!-- Garis tahanan: makin ke bawah makin berat -->
+  <path d="M48 50h30M48 64h24M48 78h14" stroke="#12141a" stroke-width="7" stroke-linecap="round"/>
+</svg>

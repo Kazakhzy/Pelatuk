@@ -1,0 +1,26 @@
+{
+  "name": "pelatuk",
+  "version": "0.1.0",
+  "description": "Pengatur adaptive trigger DualSense di PC, gratis dan kompatibel dengan mod DSX.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "cek": "node scripts/cek-controller.ts",
+    "smoke": "node build.mjs && electron scripts/smoke.cjs"
+  },
+  "dependencies": {
+    "node-hid": "^3.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.7.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
