@@ -111,6 +111,29 @@ Kalo mau ikut ngoprek:
 
 Riwayat perubahan ada di [CHANGELOG.md](CHANGELOG.md).
 
+## Kedepannya mau dibawa ke mana?
+
+Sebenernya tujuan akhir gua simpel. Gua pengen lu bisa colok controller PS5 ke PC, buka game favorit lu, dan langsung nikmatin fitur-fitur yang selama ini jarang kepake.
+
+Tanpa harus ribet nyari mod tiap ganti game.
+
+Masih panjang sih jalannya, tapi ini beberapa hal yang pengen gua kerjain.
+
+- [x] Adaptive trigger lewat USB dan Bluetooth
+- [x] Custom profile buat masing-masing game
+- [x] Ganti profil otomatis pas game dibuka
+- [x] Dukungan protokol mod DSX
+- [ ] Testing langsung di berbagai game
+- [ ] Database game dan profil dari komunitas
+- [ ] Download dan install mod langsung dari Pelatuk
+- [ ] Dynamic adaptive trigger lewat game telemetry
+- [ ] Haptic feedback berdasarkan audio game
+- [ ] Controller emulation
+- [ ] Installer Windows
+- [ ] Universal adaptive trigger tanpa perlu mod per game *(masih tahap riset)*
+
+Kalo lu punya ide, nemu bug, atau pengen bantu ngembangin Pelatuk, langsung aja [buka issue](https://github.com/Kazakhzy/Pelatuk/issues) atau bikin pull request. Gua bakal seneng banget kalo project ini bisa berkembang bareng komunitas.
+
 ## Catatan
 
 - **Pake dengan bijak.** Hati-hati di game online yang punya anti-cheat, lebih aman dipake di game single-player.
