@@ -23,6 +23,8 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('did-fail-load', (_e, code, desc) => problems.push(`gagal muat: ${code} ${desc}`));
 });
 
+// Jangan kirim efek simulasi ke controller fisik saat tes.
+require('node-hid').devicesAsync = async () => [];
 require('../dist/main.cjs');
 
 function sendPacket(packet) {
@@ -88,6 +90,14 @@ app.whenReady().then(async () => {
   await wait(300);
   console.log('Spanduk        :', await text(win, '#banner'));
   await capture(win, 'pelatuk-mod.png');
+  await win.webContents.executeJavaScript("document.querySelector('#show-diag').click()");
+  const diag = await text(win, '#diag-data');
+  console.log(diag);
+  if (!diag.includes('2 diterima') || !diag.includes('1 paket JSON') || !diag.includes('feedback')) {
+    problems.push('Diagnostik paket mod nggak sesuai');
+  }
+  await capture(win, 'pelatuk-diagnostik.png');
+  await win.webContents.executeJavaScript("document.querySelector('#diag').close()");
 
   await sendPacket({ instructions: [{ type: 7, parameters: [0] }] });
   await wait(300);
@@ -97,5 +107,6 @@ app.whenReady().then(async () => {
   );
 
   console.log(problems.length ? `Masalah di konsol:\n${problems.join('\n')}` : 'Konsol bersih.');
-  app.quit();
+  if (problems.length) app.exit(1);
+  else app.quit();
 });

@@ -171,7 +171,13 @@ export class DualSenseManager extends EventEmitter {
   }
 
   private async write(device: HidDevice, state: OutputState, parts: ReportParts): Promise<void> {
-    await device.write(Buffer.from(buildOutputReport(this.bus, state, parts)));
+    try {
+      await device.write(Buffer.from(buildOutputReport(this.bus, state, parts)));
+    } catch (error) {
+      this.emit('hidWrite', false);
+      throw error;
+    }
+    this.emit('hidWrite', true);
   }
 
   /** Kirim semua perubahan yang ngantri. Perubahan yang numpuk digabung jadi satu laporan. */

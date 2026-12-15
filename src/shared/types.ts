@@ -91,6 +91,8 @@ export interface Snapshot {
   autoExe: string | null;
   mod: ModStatus;
   udp: UdpStatus;
+  diagnostics: ReturnType<import('../core/diagnostics.ts').Diagnostics['read']>;
+  triggers: { left: TriggerKind; right: TriggerKind };
 }
 
 /** API yang dibuka preload ke tampilan lewat `window.pelatuk`. */

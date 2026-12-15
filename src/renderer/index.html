@@ -21,7 +21,17 @@
         <span class="chip" id="chip-controller">Nyari controller…</span>
         <span class="chip" id="chip-udp">Mod: nyiapin…</span>
       </div>
+      <button class="btn small" id="show-diag">Diagnostik</button>
     </header>
+    <dialog id="diag" aria-labelledby="diag-title">
+      <form method="dialog"><button class="btn small">Tutup</button></form>
+      <h2 id="diag-title">Diagnostik sesi</h2>
+      <pre id="diag-data"></pre>
+      <button class="btn" id="export-diag">Simpan laporan JSON</button>
+      <p>Laporan memuat nama profil dan game. Cek dulu sebelum dibagikan.</p>
+      <h3>Riwayat terbaru</h3>
+      <pre id="diag-events"></pre>
+    </dialog>
 
     <div class="banner" id="banner" hidden>
       <span id="banner-text"></span>

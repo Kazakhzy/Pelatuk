@@ -1,5 +1,6 @@
 // Proses utama: nyambungin controller, profil, pendengar mod, dan jendela app.
 import { BrowserWindow, app, ipcMain } from 'electron';
+import { Diagnostics } from '../core/diagnostics.ts';
 import path from 'node:path';
 import { applyDsxPacket } from '../core/dsxProtocol.ts';
 import { DualSenseManager } from '../core/dualsense.ts';
@@ -25,6 +26,11 @@ let autoProfileId: string | null = null;
 let selectedBeforeAuto: string | null = null;
 
 let snapshotDirty = false;
+const diagnostics = new Diagnostics();
+pad.on('hidWrite', (ok: boolean) => {
+  diagnostics.write(ok);
+  snapshotDirty = true;
+});
 let lastSentOutput = '';
 let rumbleTimer: NodeJS.Timeout | null = null;
 
@@ -41,11 +47,14 @@ function applyOutput(): void {
     lastSentOutput = json;
     pad.setOutput(output);
   }
+  diagnostics.change('source', modState ? 'Kontrol oleh mod' : 'Kontrol oleh profil');
+  diagnostics.change('profile', 'Profil ' + store.selected.name);
   mod.active = modState !== null;
   snapshotDirty = true;
 }
 
 function snapshot(): Snapshot {
+  const output = modState ?? store.selected;
   const auto = store.selectedId === autoProfileId ? store.selected.exe : null;
   return {
     version: app.getVersion(),
@@ -55,6 +64,8 @@ function snapshot(): Snapshot {
     autoExe: auto || null,
     mod: { ...mod },
     udp: udp.getStatus(),
+    diagnostics: diagnostics.read(),
+    triggers: { left: output.left.kind, right: output.right.kind },
   };
 }
 
@@ -63,6 +74,7 @@ const udp = new ModUdpServer(
   (packet) => {
     const base = toOutput(store.selected);
     const result = applyDsxPacket(packet, modState ?? base, base, modState !== null);
+    diagnostics.packet(result);
     mod.packets++;
     mod.lastPacketAt = Date.now();
     modState = result.override ? result.state : null;
@@ -92,6 +104,7 @@ const watcher = new ProcessWatcher(
       }
       selectedBeforeAuto = null;
     }
+    diagnostics.change('game', match ? 'Game terdeteksi ' + match.exe : 'Game ditutup');
     autoProfileId = matchId;
     applyOutput();
   },
@@ -172,6 +185,8 @@ if (!app.requestSingleInstanceLock()) {
 
     registerIpc();
     pad.on('info', () => {
+      const info = pad.getInfo();
+      diagnostics.change('connection', info.connected ? 'Terhubung lewat ' + info.bus : 'Controller terputus');
       snapshotDirty = true;
     });
 

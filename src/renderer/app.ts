@@ -409,3 +409,50 @@ byId('new-profile').addEventListener('click', () => void api.createProfile());
 byId('banner-action').addEventListener('click', () => void api.clearMod());
 api.onSnapshot(onSnapshot);
 void api.getSnapshot().then(onSnapshot);
+
+const diag = document.querySelector<HTMLDialogElement>('#diag')!;
+function report(s: Snapshot) {
+  const { model, bus, connected, battery } = s.controller;
+  return {
+    version: s.version, captured: Date.now(), model, bus, connected, battery,
+    profile: s.profiles.find(p => p.id === s.selectedProfileId)?.name,
+    autoExe: s.autoExe, triggers: s.triggers, mod: s.mod,
+    port: s.udp.port, listening: s.udp.listening, ...s.diagnostics,
+  };
+}
+
+function refreshDiagnostics() {
+  if (!snap || !diag.open) return;
+  const d = report(snap);
+  const time = (at: number) => new Date(at).toLocaleTimeString('id-ID');
+  const line = (label: string, value: string) => label.padEnd(17) + value;
+  document.getElementById('diag-data')!.textContent = [
+    line('Controller', d.connected ? [d.model, d.bus, d.battery == null ? '' : d.battery + '%'].join(' · ') : 'Terputus'),
+    line('Profil', d.profile ?? '—'),
+    line('Game otomatis', d.autoExe ?? 'Tidak aktif'),
+    line('Sumber setelan', d.mod.active ? 'Mod' : 'Profil'),
+    line('Target L2 / R2', d.triggers.left + ' / ' + d.triggers.right),
+    line('UDP ' + d.port, (d.listening ? 'Aktif' : 'Mati') + ' · ' + d.mod.packets + ' paket JSON'),
+    line('Paket terakhir', d.mod.lastPacketAt ? time(d.mod.lastPacketAt) : 'Belum ada'),
+    line('Instruksi DSX', d.applied + ' diterima · ' + d.skipped + ' dilewati'),
+    line('Kirim HID', d.writes + ' berhasil · ' + d.failures + ' gagal'),
+  ].join('\n');
+  document.getElementById('diag-events')!.textContent =
+    d.events.map(e => time(e.at) + '   ' + e.message).join('\n');
+}
+
+let refreshTimer: number | undefined;
+document.getElementById('show-diag')!.onclick = () => {
+  diag.showModal();
+  refreshDiagnostics();
+  refreshTimer = window.setInterval(refreshDiagnostics, 400);
+};
+diag.onclose = () => window.clearInterval(refreshTimer);
+document.getElementById('export-diag')!.onclick = () => {
+  if (!snap) return;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(report(snap), null, 2)], { type: 'application/json' }));
+  link.download = 'Pelatuk-' + Date.now() + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
