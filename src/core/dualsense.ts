@@ -158,6 +158,8 @@ export class DualSenseManager extends EventEmitter {
   private onData(data: Buffer): void {
     const reading = parseInputReport(this.bus, data);
     if (!reading) return;
+    // Tombol dan stik bisa berubah meski baterai dan trigger tetap sama.
+    this.emit('inputReport', this.bus, data);
     const prev = this.info;
     if (
       prev.l2 === reading.l2 &&
