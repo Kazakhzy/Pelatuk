@@ -10,10 +10,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm ci
@@ -22,9 +22,59 @@ jobs:
       - run: npm run smoke
         env:
           SMOKE_OUT: ${{ runner.temp }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: pelatuk-preview
           path: ${{ runner.temp }}/pelatuk-*.png
           retention-days: 5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Kemas bridge tanpa installer driver
+        env:
+          VGAMEPAD_SKIP_VIGEMBUS_INSTALL: 'true'
+        run: |
+          python -m pip install vgamepad==0.2.0 pyinstaller==6.16.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --onedir --console --name PelatukBridge --collect-binaries vgamepad --distpath frozen scripts/xbox.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path frozen/PelatukBridge/_internal/vgamepad/win/vigem/client/x64/ViGEmClient.dll)) {
+            throw 'ViGEmClient x64 tidak ditemukan'
+          }
+      - name: Siapkan aplikasi portabel Windows x64
+        run: |
+          Copy-Item node_modules/electron/dist Pelatuk -Recurse
+          Rename-Item Pelatuk/electron.exe Pelatuk.exe
+          Remove-Item -LiteralPath Pelatuk/resources/default_app.asar
+          $app = 'Pelatuk/resources/app'
+          New-Item -ItemType Directory -Path $app
+          Copy-Item package.json,package-lock.json,LICENSE -Destination $app
+          Copy-Item dist -Destination "$app/dist" -Recurse
+          Copy-Item frozen/PelatukBridge -Destination Pelatuk/resources/bridge -Recurse
+          npm ci --prefix $app --omit=dev --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path "$app/node_modules/node-hid")) { throw 'node-hid tidak ditemukan' }
+          $exe = (Resolve-Path Pelatuk/Pelatuk.exe).Path
+          $p = Start-Process -FilePath $exe -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          try {
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $p.Refresh()
+              if ($p.HasExited) { throw 'Pelatuk berhenti saat startup' }
+              if ($p.MainWindowTitle -eq 'Pelatuk') { break }
+            }
+            if ($p.MainWindowTitle -ne 'Pelatuk') { throw 'Jendela Pelatuk tidak muncul' }
+            Write-Host 'Pelatuk.exe berhasil dibuka'
+          } finally {
+            if (!$p.HasExited) {
+              $null = $p.CloseMainWindow()
+              if (!$p.WaitForExit(5000)) { $p.Kill() }
+            }
+          }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Pelatuk-Windows-x64
+          path: Pelatuk/
+          if-no-files-found: error
+          retention-days: 14
