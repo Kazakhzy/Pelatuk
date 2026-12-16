@@ -1,3 +1,4 @@
+import { app } from 'electron';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
@@ -60,10 +61,16 @@ export function createEmulation(pad: DualSenseManager, changed: () => void) {
     set({ mode, phase: 'starting', error: null });
     const python = path.join(__dirname, 'xbox-env', 'Scripts', 'python.exe');
     const script = path.join(__dirname, '..', 'scripts', 'xbox.py');
-    const failure = 'Emulasi gagal. Cek ViGEmBus dan jalankan Siapkan-Emulasi.cmd.';
+    const packaged = app.isPackaged;
+    const executable = packaged ? path.join(process.resourcesPath, 'bridge', 'PelatukBridge.exe') : python;
+    const args = packaged ? [] : ['-u', script];
+    if (mode === 'ds4') args.push('--ds4');
+    const failure = packaged
+      ? 'Emulasi gagal. Cek ViGEmBus dan pastikan semua isi ZIP sudah diekstrak.'
+      : 'Emulasi gagal. Cek ViGEmBus dan jalankan Siapkan-Emulasi.cmd.';
     let proc: ChildProcessWithoutNullStreams;
     try {
-      proc = spawn(python, ['-u', script, ...(mode === 'ds4' ? ['--ds4'] : [])],
+      proc = spawn(executable, args,
         { windowsHide: true, stdio: 'pipe' });
     } catch {
       stop(failure);
