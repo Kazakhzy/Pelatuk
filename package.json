@@ -8,6 +8,8 @@
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node build.mjs",
+    "test:xbox": "node scripts/test-xbox.ts",
+    "setup:xbox": "scripts\\setup-xbox.cmd",
     "start": "node build.mjs && electron .",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",

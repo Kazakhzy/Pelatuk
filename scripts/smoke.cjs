@@ -67,6 +67,10 @@ app.whenReady().then(async () => {
   console.log('Chip controller:', await text(win, '#chip-controller'));
   console.log('Chip mod       :', await text(win, '#chip-udp'));
   console.log('Daftar profil  :', (await text(win, '#profile-list')).replace(/\n+/g, ' | '));
+  const xbox = await win.webContents.executeJavaScript(
+    `document.querySelector('#xbox-toggle')?.getAttribute('aria-pressed')`,
+  );
+  if (xbox !== 'false') problems.push('Xbox harus nonaktif saat aplikasi dibuka');
   await capture(win, 'pelatuk-awal.png');
 
   // Pilih profil kedua lewat klik, kayak pengguna.

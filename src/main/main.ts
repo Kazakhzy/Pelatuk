@@ -1,7 +1,9 @@
 // Proses utama: nyambungin controller, profil, pendengar mod, dan jendela app.
 import { BrowserWindow, app, ipcMain } from 'electron';
+import { packagedBridge } from './emulation.ts';
+import { XboxBridge } from '../core/xboxBridge.ts';
+import { Rdr2Effects, gameOutput } from '../core/rdr2.ts';
 import { Diagnostics } from '../core/diagnostics.ts';
-import { createEmulation } from './emulation.ts';
 import path from 'node:path';
 import { applyDsxPacket } from '../core/dsxProtocol.ts';
 import { DualSenseManager } from '../core/dualsense.ts';
@@ -27,8 +29,55 @@ let autoProfileId: string | null = null;
 let selectedBeforeAuto: string | null = null;
 
 let snapshotDirty = false;
-const emulation = createEmulation(pad, () => { snapshotDirty = true; });
 const diagnostics = new Diagnostics();
+const effects = new Rdr2Effects();
+const rdr2: Snapshot['rdr2'] = { mode: 'ps4', left: 0, right: 0, bursts: 0, color: null, running: false, active: false, pulses: 0, changes: 0 };
+function effectiveOutput() {
+  const base = toOutput(store.selected);
+  return modState ?? gameOutput(base, rdr2, effects);
+}
+
+function updateEffects() {
+  const info = pad.getInfo();
+  const active = rdr2.mode !== 'profile' && rdr2.running && !modState && info.connected && xbox.status === 'active';
+  const changed = active !== rdr2.active;
+  rdr2.active = active;
+  if (!active) {
+    if (changed) effects.reset();
+    return changed;
+  }
+  if (rdr2.mode !== 'pressure') return changed;
+  const moved = effects.update(info.l2, info.r2, performance.now());
+  if (moved) rdr2.changes++;
+  return changed || moved;
+}
+
+const xbox = new XboxBridge(status => {
+  if (status !== 'active') rdr2.color = null;
+  if (updateEffects()) applyOutput();
+  diagnostics.change('xbox', (xbox.mode === 'ds4' ? 'DualShock 4' : 'Xbox 360') + ' · ' + status);
+  snapshotDirty = true;
+}, (left, right, color) => {
+  if (!pad.getInfo().connected) return;
+  const motorsChanged = left !== rdr2.left || right !== rdr2.right;
+  const rgbChanged = color && (color.r !== rdr2.color?.r || color.g !== rdr2.color?.g || color.b !== rdr2.color?.b);
+  if (rdr2.running && (left || right) && !rdr2.left && !rdr2.right) rdr2.bursts++;
+  rdr2.left = left;
+  rdr2.right = right;
+  if (color) rdr2.color = color;
+  if (motorsChanged && !rumbleTimer) pad.setRumble(left, right);
+  if (rdr2.active && rdr2.mode === 'pressure') {
+    const before = effects.key;
+    effects.rumble(Math.max(left, right), performance.now());
+    if (effects.key !== before) {
+      rdr2.pulses++;
+      applyOutput();
+    }
+  }
+  if (rdr2.active && (rgbChanged || (rdr2.mode === 'game' && motorsChanged))) applyOutput();
+  if (motorsChanged || rgbChanged) snapshotDirty = true;
+});
+pad.on('inputReport', (bus: string, data: Buffer) => xbox.input(bus, data));
 pad.on('hidWrite', (ok: boolean) => {
   diagnostics.write(ok);
   snapshotDirty = true;
@@ -43,24 +92,26 @@ function toOutput(profile: Profile): OutputState {
 
 /** Kirim setelan yang berlaku sekarang ke controller (kalau memang berubah). */
 function applyOutput(): void {
-  const output = modState ?? toOutput(store.selected);
+  updateEffects();
+  const output = effectiveOutput();
   const json = JSON.stringify(output);
   if (json !== lastSentOutput) {
     lastSentOutput = json;
     pad.setOutput(output);
   }
-  diagnostics.change('source', modState ? 'Kontrol oleh mod' : 'Kontrol oleh profil');
+  diagnostics.change('source', modState ? 'Kontrol oleh mod' : rdr2.active ? 'RDR2 · ' + rdr2.mode : 'Kontrol oleh profil');
   diagnostics.change('profile', 'Profil ' + store.selected.name);
   mod.active = modState !== null;
   snapshotDirty = true;
 }
 
 function snapshot(): Snapshot {
-  const output = modState ?? store.selected;
+  const output = effectiveOutput();
   const auto = store.selectedId === autoProfileId ? store.selected.exe : null;
   return {
+    rdr2: { ...rdr2 },
+    xbox: xbox.status, virtualMode: xbox.mode,
     version: app.getVersion(),
-    emulation: emulation.status(),
     controller: pad.getInfo(),
     profiles: store.profiles,
     selectedProfileId: store.selectedId,
@@ -91,8 +142,18 @@ const udp = new ModUdpServer(
 );
 
 const watcher = new ProcessWatcher(
-  () => store.profiles.map((p) => p.exe).filter(Boolean),
+  () => ['rdr2.exe', ...store.profiles.map((p) => p.exe).filter(Boolean)],
   (running) => {
+    if (rdr2.running !== running.has('rdr2.exe')) {
+      rdr2.bursts = 0;
+      if (rdr2.running) {
+        rdr2.color = null;
+        rdr2.left = rdr2.right = 0;
+        pad.setRumble(0, 0);
+      }
+      rdr2.running = running.has('rdr2.exe');
+      applyOutput();
+    }
     const match = store.profiles.find((p) => p.exe && running.has(p.exe.toLowerCase()));
     const matchId = match?.id ?? null;
     if (matchId === autoProfileId) return;
@@ -114,9 +175,6 @@ const watcher = new ProcessWatcher(
 );
 
 function registerIpc(): void {
-  ipcMain.handle('emulation:set', (_event, mode: unknown) => {
-    if (mode === 'native' || mode === 'xbox' || mode === 'ds4') emulation.select(mode);
-  });
   ipcMain.handle('snapshot:get', () => snapshot());
 
   ipcMain.handle('profile:save', (_event, profile: unknown) => {
@@ -141,11 +199,28 @@ function registerIpc(): void {
     applyOutput();
   });
 
+  ipcMain.handle('rdr2:set', (_event, mode: unknown) => {
+    if (mode !== 'ps4' && mode !== 'game' && mode !== 'pressure' && mode !== 'profile') return;
+    effects.reset();
+    rdr2.mode = mode;
+    applyOutput();
+  });
+
+  ipcMain.handle('xbox:set', (_event, enabled: unknown, mode: unknown) => {
+    if (enabled === true && (mode === 'ds4' || mode === 'xbox')) {
+      xbox.start(path.join(__dirname, '..'), mode, packagedBridge());
+    }
+    if (enabled === false) return xbox.stop();
+  });
+
   ipcMain.handle('rumble:test', (_event, left: unknown, right: unknown) => {
     const clamp = (v: unknown) => Math.min(255, Math.max(0, Math.round(Number(v)) || 0));
     pad.setRumble(clamp(left), clamp(right));
     if (rumbleTimer) clearTimeout(rumbleTimer);
-    rumbleTimer = setTimeout(() => pad.setRumble(0, 0), RUMBLE_TEST_MS);
+    rumbleTimer = setTimeout(() => {
+      rumbleTimer = null;
+      pad.setRumble(rdr2.left, rdr2.right);
+    }, RUMBLE_TEST_MS);
   });
 }
 
@@ -192,6 +267,12 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     pad.on('info', () => {
       const info = pad.getInfo();
+      if (!info.connected) {
+        rdr2.left = rdr2.right = 0;
+        rdr2.color = null;
+        xbox.disconnect();
+      }
+      if (updateEffects()) applyOutput();
       diagnostics.change('connection', info.connected ? 'Terhubung lewat ' + info.bus : 'Controller terputus');
       snapshotDirty = true;
     });
@@ -200,6 +281,11 @@ if (!app.requestSingleInstanceLock()) {
     pad.start();
     udp.start();
     watcher.start();
+    // Akhiri pulsa juga saat nilai trigger tidak berubah.
+    const clock = setInterval(() => {
+      if (rdr2.active && updateEffects()) applyOutput();
+    }, 20);
+    app.once('before-quit', () => clearInterval(clock));
     createWindow();
 
     setInterval(() => {
@@ -216,11 +302,10 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting) return;
     quitting = true;
     event.preventDefault();
-    emulation.stop();
     watcher.stop();
     udp.stop();
     // Lepasin trigger dan simpen profil dulu, tapi jangan sampai app nggantung kalau controller macet.
-    const cleanup = Promise.allSettled([pad.shutdown(), store?.flush()]);
+    const cleanup = Promise.allSettled([xbox.stop(), pad.shutdown(), store?.flush()]);
     const timeout = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS));
     void Promise.race([cleanup, timeout]).then(() => app.quit());
   });

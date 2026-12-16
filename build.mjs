@@ -1,8 +1,18 @@
 // Bundel tiga bagian app: proses utama, preload, dan tampilan.
 import { build } from 'esbuild';
-import { cp, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
-const common = { bundle: true, sourcemap: true, logLevel: 'warning' };
+// Semua import lokal hanya mengarah ke berkas TS dengan ekstensi eksplisit.
+const localFiles = {
+  name: 'pelatuk-ts',
+  setup(api) {
+    api.onResolve({ filter: /\.ts$/ }, args => ({
+      path: resolve(args.resolveDir, args.path),
+    }));
+  },
+};
+const common = { bundle: true, sourcemap: true, logLevel: 'warning', plugins: [localFiles], tsconfigRaw: {} };
 
 await mkdir('dist/renderer', { recursive: true });
 
@@ -34,8 +44,8 @@ await Promise.all([
     format: 'iife',
     target: 'chrome120',
   }),
-  cp('src/renderer/index.html', 'dist/renderer/index.html'),
-  cp('src/renderer/style.css', 'dist/renderer/style.css'),
+  copyFile('src/renderer/index.html', 'dist/renderer/index.html'),
+  copyFile('src/renderer/style.css', 'dist/renderer/style.css'),
 ]);
 
 console.log('Build selesai -> dist/');

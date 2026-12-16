@@ -40,18 +40,28 @@
 
     <div class="layout">
       <aside class="sidebar">
-        <section class="emulation">
-          <label for="emulation-mode">Controller untuk game</label>
-          <select id="emulation-mode" aria-describedby="emulation-status">
-            <option value="native">Native · DualSense</option>
-            <option value="ds4">DualShock 4 · Uji coba</option>
-            <option value="xbox">Xbox 360</option>
-          </select>
-          <small id="emulation-status" role="status">Pilih mode sebelum buka game.</small>
-        </section>
         <h2>Profil</h2>
         <ul class="profile-list" id="profile-list"></ul>
         <button type="button" class="btn" id="new-profile">+ Profil baru</button>
+        <section class="rdr2-panel">
+          <h2><label for="rdr2-toggle">Feedback RDR2</label></h2>
+          <select id="rdr2-toggle" disabled>
+            <option value="ps4">PS4 · Asli dari game</option>
+            <option value="game">Game + trigger</option>
+            <option value="pressure">Tekanan adaptif</option>
+            <option value="profile">Ikuti profil</option>
+          </select>
+          <div id="rdr2-state" role="status"></div>
+        </section>
+        <section class="xbox-panel" aria-label="Controller virtual">
+          <h2><label for="virtual-mode">Controller virtual</label></h2>
+          <select id="virtual-mode">
+            <option value="ds4">DualShock 4</option>
+            <option value="xbox">Xbox 360</option>
+          </select>
+          <p id="xbox-status" role="status"></p>
+          <button type="button" class="btn" id="xbox-toggle" disabled>Aktifkan</button>
+        </section>
       </aside>
       <main class="editor" id="editor"></main>
     </div>

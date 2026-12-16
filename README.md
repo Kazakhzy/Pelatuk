@@ -66,6 +66,36 @@ Kalo lu mau sekalian nyobain mod, lanjut ke sini.
 
 Kalo mod-nya kerja, bakal muncul tulisan "Ada mod yang lagi ngatur controller" di bagian atas app.
 
+## Hasil uji RDR2 di PC
+
+Dalam tes Bluetooth, input DualShock 4 dan Xbox 360 berfungsi. Xbox menerima getaran dari game. Pada sesi DS4, getaran simulasi berhasil tapi getaran dari game belum terdeteksi. Saat berkuda, getaran belum terasa di kedua mode. Untuk bermain dengan getaran, coba Xbox 360 dulu. Nonaktifkan emulasi untuk kembali ke mode native.
+
+## Feedback RDR2
+
+Aktifkan DualShock 4 virtual saat RDR2.exe berjalan. Pilih salah satu mode di **Feedback RDR2**.
+
+- **PS4 · Asli dari game** dipilih saat aplikasi dibuka. Pelatuk meneruskan kedua motor dan warna dari DS4 virtual. L2 dan R2 bebas, termasuk saat profil punya tahanan.
+- **Game + trigger** juga menerjemahkan sinyal motor kiri dan kanan menjadi getaran L2 dan R2. Tanpa sinyal getaran, trigger bebas.
+- **Tekanan adaptif** memakai dua tingkat tahanan berdasarkan kedalaman tekan dan pulsa 110 ms saat ada getaran yang cukup kuat.
+- **Ikuti profil** memakai setelan trigger dan lampu dari profil.
+
+Panel menghitung awal getaran dari perangkat virtual. Tes getar manual tidak dihitung. Pelatuk tidak mengenali aktivitas karakter, tidak bisa membedakan aplikasi pengirim, dan tidak membuat getaran untuk kejadian yang tidak mengirim sinyal. Mod DSX tetap punya prioritas untuk trigger dan lampu.
+
+## DualShock 4 virtual (eksperimental)
+
+Pakai setup yang sama dengan Xbox di bawah. Pilih **DualShock 4** di **Controller virtual**, lalu klik **Aktifkan**. Matikan emulasi sebelum ganti mode. Tombol Create jadi Share. Klik touchpad diteruskan terpisah dari Share. Gestur sentuh dan gyro belum diteruskan. Ikon tombol mengikuti dukungan game dan setelan Steam Input.
+
+## Main game XInput tanpa DSX (eksperimental)
+
+Kalo game lu cuma kenal controller Xbox, Pelatuk bisa nerusin tombol, stik dan trigger DualSense ke Xbox 360 virtual. Getaran dari game juga diterusin ke DualSense. Profil adaptive trigger tetap bisa lu atur di Pelatuk.
+
+1. Siapin Python dan ViGEmBus di Windows. Setelah `npm install`, jalanin `npm run setup:xbox` sekali di folder Pelatuk. Ini nyiapin vgamepad di `dist/xbox-env` tanpa memasang driver.
+2. Tutup DSX dan Xbox-RDR2.cmd. Buka Pelatuk lewat `npm start`, sambungin DualSense, lalu klik **Aktifkan** setelah memilih **Xbox 360** di bagian **Controller virtual**.
+3. Tekan Win+R, ketik `joy.cpl`, buka properti Xbox 360 dan tes tombol. Baru buka game. Kalo input dobel, coba matiin Steam Input khusus game itu. Pelatuk belum nyembunyiin controller fisik.
+4. Klik **Nonaktifkan** atau tutup Pelatuk buat melepas controller virtual. Emulasi selalu mati waktu aplikasi baru dibuka.
+
+Buat ngetes tanpa DualSense, tutup game dan emulator lain lalu jalanin `npm run test:xbox`. Tes ini membuat controller sementara dan mengirim input simulasi ke Windows.
+
 ## Kalo ada yang nggak jalan
 
 **controller nggak kedetect?**
@@ -101,7 +131,7 @@ Kalo mau ikut ngoprek:
 
 - Kalo nemu masalah, kabarin nama game, jenis koneksi, dan setelan Steam Input yang lu pake.
 - Baru bisa megang satu controller.
-- Belum ada emulasi controller Xbox, jadi game yang cuma kenal controller Xbox tetap butuh Steam Input atau sejenisnya buat tombolnya.
+- Emulasi Xbox 360 masih eksperimental dan perlu satu slot XInput kosong.
 - Belum bisa masang atau nyopot file mod dari dalam app. Pasang mod-nya masih manual.
 - App harus tetap kebuka selama main. Belum bisa ngumpet di pojok taskbar.
 - Belum ada installer `.exe`. Sementara ini dijalanin dari kode sumbernya.
@@ -128,7 +158,7 @@ Masih panjang sih jalannya, tapi ini beberapa hal yang pengen gua kerjain.
 - [ ] Download dan install mod langsung dari Pelatuk
 - [ ] Dynamic adaptive trigger lewat game telemetry
 - [ ] Haptic feedback berdasarkan audio game
-- [ ] Controller emulation
+- [x] Emulasi Xbox 360 eksperimental di Windows
 - [ ] Installer Windows
 - [ ] Universal adaptive trigger tanpa perlu mod per game *(masih tahap riset)*
 

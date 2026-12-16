@@ -19,8 +19,17 @@ function listProcesses(): Promise<Set<string>> {
     execFile(
       'tasklist',
       ['/fo', 'csv', '/nh'],
-      { windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
-      (err, stdout) => resolve(err ? new Set() : parseTasklistCsv(stdout)),
+      { windowsHide: true, timeout: 3000, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout) => {
+        if (!err) return resolve(parseTasklistCsv(stdout));
+        // Beberapa akun Windows tidak bisa memakai tasklist.
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+          'Get-Process | Select-Object -ExpandProperty ProcessName'],
+          { windowsHide: true, timeout: 3000 }, (error, names) => {
+            if (error) return resolve(new Set());
+            resolve(new Set(names.split(/\r?\n/).filter(Boolean).map(name => name.toLowerCase() + '.exe')));
+          });
+      },
     );
   });
 }

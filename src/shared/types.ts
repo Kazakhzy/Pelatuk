@@ -82,15 +82,14 @@ export interface UdpStatus {
   error: string | null;
 }
 
-export type EmulationMode = 'native' | 'xbox' | 'ds4';
-export interface EmulationStatus {
-  mode: EmulationMode;
-  phase: 'idle' | 'starting' | 'ready';
-  error: string | null;
-}
+export type XboxStatus = 'off' | 'starting' | 'active' | 'stopping' | 'error' | 'missing';
+
+export type Rdr2Mode = 'ps4' | 'game' | 'pressure' | 'profile';
 
 export interface Snapshot {
-  emulation: EmulationStatus;
+  rdr2: { mode: Rdr2Mode; left: number; right: number; bursts: number; color: Rgb | null; running: boolean; active: boolean; pulses: number; changes: number };
+  xbox: XboxStatus;
+  virtualMode: 'ds4' | 'xbox';
   version: string;
   controller: ControllerInfo;
   profiles: Profile[];
@@ -105,7 +104,6 @@ export interface Snapshot {
 
 /** API yang dibuka preload ke tampilan lewat `window.pelatuk`. */
 export interface PelatukApi {
-  setEmulation(mode: EmulationMode): Promise<void>;
   getSnapshot(): Promise<Snapshot>;
   onSnapshot(listener: (snapshot: Snapshot) => void): void;
   saveProfile(profile: Profile): Promise<void>;
@@ -113,5 +111,7 @@ export interface PelatukApi {
   deleteProfile(id: string): Promise<void>;
   selectProfile(id: string): Promise<void>;
   clearMod(): Promise<void>;
+  setRdr2(mode: Rdr2Mode): Promise<void>;
+  setXbox(enabled: boolean, mode: Snapshot['virtualMode']): Promise<void>;
   testRumble(left: number, right: number): Promise<void>;
 }

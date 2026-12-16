@@ -8,14 +8,22 @@ import vgamepad as vg
 
 
 def main():
-    ds4 = "--ds4" in sys.argv
+    ds4 = sys.argv[1:] in (['ds4'], ['--ds4'])
     pad = vg.VDS4Gamepad() if ds4 else vg.VX360Gamepad()
     lock = threading.Lock()
     deadline = 0.0
     done = threading.Event()
 
+    # ViGEm bisa mengirim notifikasi saat thread utama menulis "ready".
+    output_lock = threading.Lock()
+
+    def emit(message):
+        with output_lock:
+            print(message, flush=True)
+
     def rumble(client, target, large, small, led, user):
-        print("rumble", large, small, flush=True)
+        color = f" {led.Red} {led.Green} {led.Blue}" if ds4 else ""
+        emit(f"rumble {large} {small}{color}")
 
     def guard():
         nonlocal deadline
@@ -29,16 +37,15 @@ def main():
     pad.register_notification(callback_function=rumble)
     threading.Thread(target=guard, daemon=True).start()
     try:
-        print("ready", flush=True)
+        emit("ready")
         for line in sys.stdin:
-            values = json.loads(line)
-            if len(values) != (8 if ds4 else 7):
+            buttons, lt, rt, lx, ly, rx, ry, *special = json.loads(line)
+            if len(special) != int(ds4):
                 raise ValueError("Format laporan tidak cocok dengan controller virtual")
-            buttons, lt, rt, lx, ly, rx, ry = values[:7]
             with lock:
-                pad.report.wButtons = buttons
                 if ds4:
-                    pad.report.bSpecial = values[7]
+                    pad.report.bSpecial = special[0]
+                pad.report.wButtons = buttons
                 pad.left_trigger(value=lt)
                 pad.right_trigger(value=rt)
                 pad.left_joystick(x_value=lx, y_value=ly)

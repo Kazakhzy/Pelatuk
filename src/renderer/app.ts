@@ -72,22 +72,57 @@ function commit(): void {
 
 // ---------- Bilah status dan spanduk ----------
 
-const modePicker = byId<HTMLSelectElement>('emulation-mode');
-modePicker.addEventListener('change', () => {
-  const mode = modePicker.value;
-  if (mode === 'native' || mode === 'ds4' || mode === 'xbox') void api.setEmulation(mode);
-});
+const dynamic = document.querySelector<HTMLSelectElement>('#rdr2-toggle')!;
+dynamic.onchange = async () => {
+  dynamic.disabled = true;
+  try {
+    await api.setRdr2(dynamic.value as Snapshot['rdr2']['mode']);
+    onSnapshot(await api.getSnapshot());
+  } finally {
+    dynamic.disabled = false;
+  }
+};
+const modePicker = document.querySelector<HTMLSelectElement>('#virtual-mode')!;
+const xboxToggle = document.querySelector<HTMLButtonElement>('#xbox-toggle')!;
+const xboxStatus = document.getElementById('xbox-status')!;
+xboxToggle.onclick = async () => {
+  if (!snap) return;
+  xboxToggle.disabled = true;
+  try {
+    await api.setXbox(snap.xbox !== 'active', modePicker.value === 'ds4' ? 'ds4' : 'xbox');
+    onSnapshot(await api.getSnapshot());
+  } catch {
+    xboxToggle.disabled = false;
+    xboxStatus.textContent = 'Gagal mengubah emulasi. Coba lagi.';
+  }
+};
 
 function renderStatus(s: Snapshot): void {
-  const { mode, phase, error } = s.emulation;
-  if (modePicker.value !== mode) modePicker.value = mode;
-  const hint = byId('emulation-status');
-  hint.dataset.phase = error ? 'error' : phase;
-  setText(hint, error ?? (phase === 'starting' ? 'Menyiapkan controller virtual…'
-    : mode === 'native' ? 'Pilih mode sebelum buka game.'
-    : !s.controller.connected ? 'Menunggu DualSense…'
-    : mode === 'ds4' ? 'DS4 aktif. Untuk RDR2, matikan Steam Input khusus game ini.'
-    : 'Xbox aktif. Game akan menampilkan tombol Xbox.'));
+  const active = s.xbox === 'active';
+  dynamic.disabled = false;
+  if (dynamic.value !== s.rdr2.mode) dynamic.value = s.rdr2.mode;
+  const state = byId('rdr2-state');
+  state.dataset.active = String(s.rdr2.active);
+  setText(state, s.rdr2.mode === 'profile' ? 'Pakai setelan profil.' :
+    !s.rdr2.running ? 'Menunggu RDR2.exe' : s.mod.active ? 'Kontrol diambil alih mod' :
+    !s.controller.connected ? 'Menunggu DualSense' : !active ? 'Aktifkan controller virtual' :
+    s.rdr2.left || s.rdr2.right ? `Motor kiri ${s.rdr2.left} · kanan ${s.rdr2.right}` :
+    s.rdr2.bursts ? `Diam · ${s.rdr2.bursts} getaran diterima` : 'Menunggu getaran game');
+  modePicker.disabled = active || ['starting', 'stopping'].includes(s.xbox);
+  if (modePicker.disabled && modePicker.value !== s.virtualMode) modePicker.value = s.virtualMode;
+  const messages = {
+    off: 'Native aktif. Tutup DSX sebelum mengaktifkan emulasi.',
+    starting: 'Menyiapkan controller virtual…',
+    active: s.controller.connected ? 'Aktif · Cek tombol di joy.cpl.' : 'Aktif · Menunggu DualSense.',
+    stopping: 'Melepas controller virtual…',
+    missing: 'Ekstrak seluruh ZIP atau jalankan Siapkan-Emulasi.cmd di proyek lokal.',
+    error: 'Cek ViGEmBus dan kelengkapan paket emulasi.',
+  };
+  if (xboxStatus.textContent !== messages[s.xbox]) xboxStatus.textContent = messages[s.xbox];
+  xboxStatus.dataset.error = String(['missing', 'error'].includes(s.xbox));
+  xboxToggle.disabled = ['starting', 'stopping'].includes(s.xbox);
+  xboxToggle.setAttribute('aria-pressed', String(active));
+  xboxToggle.textContent = active ? 'Nonaktifkan' : 'Aktifkan';
   setText(byId('version'), `v${s.version}`);
 
   const controller = byId('chip-controller');
@@ -122,6 +157,16 @@ function renderStatus(s: Snapshot): void {
       `Ada mod yang lagi ngatur controller (${s.mod.packets} paket masuk). Setelan profil ditahan dulu.`,
     );
     action.hidden = false;
+    banner.hidden = false;
+  } else if (s.rdr2.active) {
+    const descriptions = {
+      ps4: 'RDR2 · Getaran mengikuti game. L2 dan R2 bebas tanpa tahanan tambahan.',
+      game: 'RDR2 · Getaran game juga diteruskan ke L2 dan R2.',
+      pressure: 'RDR2 · Tahanan mengikuti kedalaman tekan. Getaran game memicu pulsa.',
+      profile: '',
+    };
+    setText(byId('banner-text'), descriptions[s.rdr2.mode]);
+    action.hidden = true;
     banner.hidden = false;
   } else if (s.autoExe) {
     setText(byId('banner-text'), `Profil ini kepilih otomatis karena ${s.autoExe} lagi jalan.`);
@@ -431,7 +476,7 @@ function report(s: Snapshot) {
   return {
     version: s.version, captured: Date.now(), model, bus, connected, battery,
     profile: s.profiles.find(p => p.id === s.selectedProfileId)?.name,
-    autoExe: s.autoExe, triggers: s.triggers, mod: s.mod,
+    rdr2: s.rdr2, virtualMode: s.virtualMode, xbox: s.xbox, autoExe: s.autoExe, triggers: s.triggers, mod: s.mod,
     port: s.udp.port, listening: s.udp.listening, ...s.diagnostics,
   };
 }
@@ -443,9 +488,13 @@ function refreshDiagnostics() {
   const line = (label: string, value: string) => label.padEnd(17) + value;
   document.getElementById('diag-data')!.textContent = [
     line('Controller', d.connected ? [d.model, d.bus, d.battery == null ? '' : d.battery + '%'].join(' · ') : 'Terputus'),
+    line(d.virtualMode === 'ds4' ? 'DualShock 4' : 'Xbox 360', d.xbox),
+    line('RDR2', d.rdr2.active ? d.rdr2.mode : 'Nonaktif'),
+    line('Getaran virtual', `${d.rdr2.bursts} kali · kiri ${d.rdr2.left} · kanan ${d.rdr2.right}`),
+    line('Lightbar DS4', d.rdr2.color ? Object.values(d.rdr2.color).join(', ') : 'Belum ada sinyal'),
     line('Profil', d.profile ?? '—'),
     line('Game otomatis', d.autoExe ?? 'Tidak aktif'),
-    line('Sumber setelan', d.mod.active ? 'Mod' : 'Profil'),
+    line('Sumber setelan', d.mod.active ? 'Mod' : d.rdr2.active ? 'RDR2' : 'Profil'),
     line('Target L2 / R2', d.triggers.left + ' / ' + d.triggers.right),
     line('UDP ' + d.port, (d.listening ? 'Aktif' : 'Mati') + ' · ' + d.mod.packets + ' paket JSON'),
     line('Paket terakhir', d.mod.lastPacketAt ? time(d.mod.lastPacketAt) : 'Belum ada'),
