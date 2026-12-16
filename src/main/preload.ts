@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { PelatukApi, Snapshot } from '../shared/types.ts';
 
 const api: PelatukApi = {
+  setEmulation: (mode) => ipcRenderer.invoke('emulation:set', mode),
   getSnapshot: () => ipcRenderer.invoke('snapshot:get'),
   onSnapshot: (listener) => {
     ipcRenderer.on('snapshot', (_event, snapshot: Snapshot) => listener(snapshot));

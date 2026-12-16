@@ -40,6 +40,15 @@
 
     <div class="layout">
       <aside class="sidebar">
+        <section class="emulation">
+          <label for="emulation-mode">Controller untuk game</label>
+          <select id="emulation-mode" aria-describedby="emulation-status">
+            <option value="native">Native · DualSense</option>
+            <option value="ds4">DualShock 4 · Uji coba</option>
+            <option value="xbox">Xbox 360</option>
+          </select>
+          <small id="emulation-status" role="status">Pilih mode sebelum buka game.</small>
+        </section>
         <h2>Profil</h2>
         <ul class="profile-list" id="profile-list"></ul>
         <button type="button" class="btn" id="new-profile">+ Profil baru</button>

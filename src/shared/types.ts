@@ -82,7 +82,15 @@ export interface UdpStatus {
   error: string | null;
 }
 
+export type EmulationMode = 'native' | 'xbox' | 'ds4';
+export interface EmulationStatus {
+  mode: EmulationMode;
+  phase: 'idle' | 'starting' | 'ready';
+  error: string | null;
+}
+
 export interface Snapshot {
+  emulation: EmulationStatus;
   version: string;
   controller: ControllerInfo;
   profiles: Profile[];
@@ -97,6 +105,7 @@ export interface Snapshot {
 
 /** API yang dibuka preload ke tampilan lewat `window.pelatuk`. */
 export interface PelatukApi {
+  setEmulation(mode: EmulationMode): Promise<void>;
   getSnapshot(): Promise<Snapshot>;
   onSnapshot(listener: (snapshot: Snapshot) => void): void;
   saveProfile(profile: Profile): Promise<void>;

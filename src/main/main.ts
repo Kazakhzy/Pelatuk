@@ -1,6 +1,7 @@
 // Proses utama: nyambungin controller, profil, pendengar mod, dan jendela app.
 import { BrowserWindow, app, ipcMain } from 'electron';
 import { Diagnostics } from '../core/diagnostics.ts';
+import { createEmulation } from './emulation.ts';
 import path from 'node:path';
 import { applyDsxPacket } from '../core/dsxProtocol.ts';
 import { DualSenseManager } from '../core/dualsense.ts';
@@ -26,6 +27,7 @@ let autoProfileId: string | null = null;
 let selectedBeforeAuto: string | null = null;
 
 let snapshotDirty = false;
+const emulation = createEmulation(pad, () => { snapshotDirty = true; });
 const diagnostics = new Diagnostics();
 pad.on('hidWrite', (ok: boolean) => {
   diagnostics.write(ok);
@@ -58,6 +60,7 @@ function snapshot(): Snapshot {
   const auto = store.selectedId === autoProfileId ? store.selected.exe : null;
   return {
     version: app.getVersion(),
+    emulation: emulation.status(),
     controller: pad.getInfo(),
     profiles: store.profiles,
     selectedProfileId: store.selectedId,
@@ -111,6 +114,9 @@ const watcher = new ProcessWatcher(
 );
 
 function registerIpc(): void {
+  ipcMain.handle('emulation:set', (_event, mode: unknown) => {
+    if (mode === 'native' || mode === 'xbox' || mode === 'ds4') emulation.select(mode);
+  });
   ipcMain.handle('snapshot:get', () => snapshot());
 
   ipcMain.handle('profile:save', (_event, profile: unknown) => {
@@ -210,6 +216,7 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting) return;
     quitting = true;
     event.preventDefault();
+    emulation.stop();
     watcher.stop();
     udp.stop();
     // Lepasin trigger dan simpen profil dulu, tapi jangan sampai app nggantung kalau controller macet.

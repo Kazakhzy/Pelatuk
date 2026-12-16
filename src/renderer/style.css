@@ -410,3 +410,15 @@ input[type='range'] {
   user-select: text;
 }
 #diag-events { max-height: 160px; overflow: auto; }
+
+.emulation {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.emulation label { font-weight: 600; }
+.emulation select { width: 100%; min-width: 0; }
+.emulation small { color: var(--muted); line-height: 1.5; }
+.emulation small[data-phase="ready"] { color: var(--good); }
+.emulation small[data-phase="error"] { color: var(--bad); }

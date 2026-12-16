@@ -8,7 +8,8 @@ import vgamepad as vg
 
 
 def main():
-    pad = vg.VX360Gamepad()
+    ds4 = "--ds4" in sys.argv
+    pad = vg.VDS4Gamepad() if ds4 else vg.VX360Gamepad()
     lock = threading.Lock()
     deadline = 0.0
     done = threading.Event()
@@ -30,9 +31,14 @@ def main():
     try:
         print("ready", flush=True)
         for line in sys.stdin:
-            buttons, lt, rt, lx, ly, rx, ry = json.loads(line)
+            values = json.loads(line)
+            if len(values) != (8 if ds4 else 7):
+                raise ValueError("Format laporan tidak cocok dengan controller virtual")
+            buttons, lt, rt, lx, ly, rx, ry = values[:7]
             with lock:
                 pad.report.wButtons = buttons
+                if ds4:
+                    pad.report.bSpecial = values[7]
                 pad.left_trigger(value=lt)
                 pad.right_trigger(value=rt)
                 pad.left_joystick(x_value=lx, y_value=ly)

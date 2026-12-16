@@ -72,7 +72,22 @@ function commit(): void {
 
 // ---------- Bilah status dan spanduk ----------
 
+const modePicker = byId<HTMLSelectElement>('emulation-mode');
+modePicker.addEventListener('change', () => {
+  const mode = modePicker.value;
+  if (mode === 'native' || mode === 'ds4' || mode === 'xbox') void api.setEmulation(mode);
+});
+
 function renderStatus(s: Snapshot): void {
+  const { mode, phase, error } = s.emulation;
+  if (modePicker.value !== mode) modePicker.value = mode;
+  const hint = byId('emulation-status');
+  hint.dataset.phase = error ? 'error' : phase;
+  setText(hint, error ?? (phase === 'starting' ? 'Menyiapkan controller virtual…'
+    : mode === 'native' ? 'Pilih mode sebelum buka game.'
+    : !s.controller.connected ? 'Menunggu DualSense…'
+    : mode === 'ds4' ? 'DS4 aktif. Untuk RDR2, matikan Steam Input khusus game ini.'
+    : 'Xbox aktif. Game akan menampilkan tombol Xbox.'));
   setText(byId('version'), `v${s.version}`);
 
   const controller = byId('chip-controller');
